@@ -83,7 +83,7 @@ describe('time text', () => {
   it('switches to Korean', () => {
     i18n.setLang('ko');
     expect(fmtLeft('2026-11-20T00:00:00Z', NOW)).toBe('지남');
-    expect(fmtAgo(NOW - 3 * 60_000, NOW)).toBe('3m 전');
+    expect(fmtAgo(NOW - 3 * 60_000, NOW)).toBe('3분 전');
   });
 });
 
@@ -208,7 +208,7 @@ describe('Codex banked resets from Tally', () => {
     i18n.setLang('ko');
     const r = tag({ resetCreditsAvailable: 3, resetCreditsNextExpiry: '2026-11-30T19:55:07Z' });
     expect(r.label).toBe('리셋 3회 남음');
-    expect(r.title).toContain('가장 빠른 만료는 11월 30일 19:55(9d 19h 뒤)입니다.');
+    expect(r.title).toContain('가장 빠른 만료는 11월 30일 19:55(9일 19시간 뒤)입니다.');
   });
 });
 
@@ -283,5 +283,47 @@ describe('strings', () => {
   it('fills slots and leaves unknown slots alone', () => {
     expect(i18n.t('ui.accounts', { n: 3 })).toBe(' 3 accounts');
     expect(i18n.t('ui.accounts')).toBe(' {n} accounts');
+  });
+});
+
+describe('Tally plan pools', () => {
+  const pools = [
+    { plan: 'Pro 200', capacity: 300, remaining: 242, sustainable: false },
+    { plan: 'Free', capacity: 100, remaining: 100, sustainable: true },
+  ];
+  const build = (rows, extra = {}) => buildView({ status: {
+    accounts: [status.accounts[3], status.accounts[4]],
+    fleetPools: { codex: rows }, advisor: { codex: { headline: 'current accounts are sufficient' } }, ...extra,
+  }, now: NOW });
+  it('keeps different plans separate and never implies a shared verdict', () => {
+    const v = build(pools);
+    expect(trayTitle(v)).toBe('X81/100');
+    expect(v.providers[0]).toMatchObject({ remaining: null, verdict: null, headline: null,
+      pools: [{ plan: 'Pro 200', percent: 80.7, sustainable: false }, { plan: 'Free', percent: 100, sustainable: true }] });
+  });
+  it('keeps Tally weighting when available', () => {
+    expect(trayTitle(build(pools, { fleetWeighted: status.fleetWeighted }))).toBe('X75');
+  });
+  it('does not promote partial or malformed totals', () => {
+    for (const bad of [null, {}, { capacity: 0, remaining: 0 }, { capacity: 1, remaining: 2 }]) {
+      expect(trayTitle(build([...pools, bad]))).toBe('X81/100/–');
+    }
+    expect(trayTitle(build([]))).toBe('X-');
+  });
+  it('does not authorize a reset or a forecast using a failed reading', () => {
+    const account = { ...status.accounts[0], lastRefreshFailed: true, resetState: 'available' };
+    const v = buildView({ status: { accounts: [account] }, now: NOW, history: { rows: {}, firstAt: NOW - 86400000 },
+      sessions: [{ pid: 41, home: account.launchHome, status: 'idle', wall: 'session', tmux: 'test:@1.%2' }] });
+    expect(v.sessions[0].reset.can).toBe(false);
+    expect(v.providers[0].accounts[0].runout).toBeNull();
+  });
+  it('localizes the summary and identifies incomplete readings', () => {
+    i18n.setLang('ko');
+    expect(build([]).providers[0].headline).toBe('현재 계정으로 충분합니다');
+    const failed = { ...status.accounts[3], lastRefreshFailed: true, error: '사용량을 읽는 중, 다시 시도 중' };
+    const p = build([], { accounts: [failed] }).providers[0];
+    expect(p.headline).toBeNull();
+    expect(p.accounts[0].retrying).toBe(true);
+    expect(p.incomplete).toBe(1);
   });
 });

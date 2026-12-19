@@ -92,6 +92,18 @@ main { flex: 1; overflow: auto; padding: 12px; }
 .mode-window .providers { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); align-items: start; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .card-head { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.card.grok { grid-column: 1 / -1; }
+.grok .card-head { border-bottom: 0; }
+.grok .tag.live { margin-left: 6px; }
+.grok-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; }
+.grok .card-title p { font-size: 11px; }
+@container (max-width: 445px) {
+  .grok .card-head { gap: 8px; padding-inline: 10px; }
+  .grok .card-title h2 .muted { display: block; }
+}
+.card-title { min-width: 0; flex: 1; }
+.pool { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; font-size: 12px; margin-top: 5px; }
+.pool span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .card-title h2 { margin: 0 0 4px; font-size: 17px; }
 .card-title h2 .muted { font-size: 12px; font-weight: 500; }
 .card-title p { margin: 4px 0 0; }
@@ -106,7 +118,8 @@ main { flex: 1; overflow: auto; padding: 12px; }
 .ring .track { stroke: var(--line); }
 .ring .fill.ok { stroke: var(--ok); }
 .ring .fill.low { stroke: var(--low); }
-.ring .fill.out, .ring .fill.none { stroke: var(--out); }
+.ring .fill.none { stroke: none; }
+.ring .fill.out { stroke: var(--out); }
 .ring-label { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1; }
 .ring-label b { font-size: 17px; }
 .ring-label small { font-size: 9px; color: var(--muted); }
@@ -181,6 +194,11 @@ button.go.working { opacity: 1; color: var(--accent); border-color: var(--accent
 }
 
 /* sessions */
+.herdr-head { display: flex; gap: 8px; align-items: center; margin: 14px 0 8px; }
+.herdr-head input { min-width: 0; margin-left: auto; width: min(58%, 360px); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; color: var(--ink); }
+.herdr-head input:focus { outline: 2px solid var(--accent); }
+main h3 { font-size: 13px; margin: 2px 0 8px; }
+
 .sessions { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .sess { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--line); }
 .sess:first-child { border-top: 0; }

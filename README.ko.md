@@ -20,7 +20,7 @@ Claude Code나 Codex를 계정 여러 개로 쓰는 사람을 위한 macOS 메�
 ## 필요한 것
 
 - macOS
-- 계정을 추가해 둔 [Tally](https://github.com/jettoai/tally). 사용량 숫자는 `tally status --json`과 `~/.tally/history.jsonl`에서만 옵니다. 그 밖에 읽는 것은 [읽는 것](#읽는-것)에 있습니다.
+- 계정을 추가해 둔 [Tally](https://github.com/jettoai/tally). Claude와 Codex 사용량은 `tally status --json`과 `~/.tally/history.jsonl`에서만 옵니다. 그 밖에 읽는 것은 [읽는 것](#읽는-것)에 있습니다.
 - Node.js 22.12 이상
 - 새 세션·붙기·리셋을 쓰려면 [tmux](https://github.com/tmux/tmux) 3.2 이상과 [iTerm2](https://iterm2.com)
 
@@ -97,6 +97,20 @@ Claude Code는 `/limit-reset`으로 세션의 5시간 한도를 주 1회 풀어 
 
 **Codex** 계정은 주간 한도를 다시 채우는 리셋을 적립해 둘 수 있습니다. Tally가 적립분을 알려 주면(`resetCreditsAvailable`이 0보다 큼) 계정에 `리셋 2회 남음` 같은 태그를 붙입니다. 마우스를 올리면 가장 빠른 만료 시각이, 만료가 알려지지 않았으면 그렇다는 문장이 나옵니다. Lane Desk는 보여 주기만 하고 리셋을 쓰지 않습니다.
 
+## 요금제와 세션
+
+Tally가 전체 잔량을 주지 않으면 요금제별로 표시합니다. 메뉴바의 `X80/100`은 카드에 적힌 순서로 각 요금제의 잔량을 반올림한 값입니다. 갱신에 실패한 계정은 잔량 미확인으로 표시하고 리셋을 막습니다. 상단 시각은 Tally가 데이터를 만든 시각을 기준으로 합니다.
+
+기존 설정 파일의 최상위에 `"herdr": true`를 추가하면 세션 탭에서 `hc ls --json`으로 Claude·Codex 창을 불러옵니다. 이름·주소·폴더로 찾아서 **Herdr에서 열기**를 누르면 창 정보를 다시 확인하고 `herdr-app do agent.focus`로 이동합니다. 원격 기계의 창도 보일 수 있습니다. 새 세션은 기존대로 tmux와 iTerm으로 열립니다. 데모에서는 세션을 열거나 붙거나 리셋할 수 없습니다.
+
+## Grok Build
+
+설정 파일 최상위에 `"grok": true`를 넣으면 이 맥의 Grok Build CLI가 사용하는 프로필의 요금제, 남은 비율, 초기화 시각을 확인할 수 있습니다. 메뉴바의 `G99`는 99% 남았다는 뜻입니다. 사용량은 다른 Grok 제품과 공유될 수 있습니다.
+
+앱을 실행하는 동안 약 5분마다 별도 터미널에서 `grok dashboard`의 `/usage`를 확인하고 닫습니다. 수동 새로고침은 10초 이내의 값을 재사용합니다. 영어로 표시된 주간·월간 한도와 날짜를 읽지 못하면 `G-`로 표시합니다. macOS의 `/usr/bin/expect`가 필요합니다. 조회 시 CLI 자동 업데이트를 끄고 대화나 인증 파일을 읽지 않습니다.
+
+새 세션은 tmux와 iTerm에서 시작합니다. 로컬 목록은 Grok의 `active_sessions.json`을 실행 중인 프로세스와 대조하며, tmux 창과 PID가 일치할 때 붙을 수 있습니다. Herdr를 켜면 Herdr가 Grok으로 분류한 창도 검색할 수 있습니다.
+
 ## 읽는 것
 
 - `tally status --json`(계정, 사용량, Tally 추천, 계정별 `resetState`)과 `~/.tally/history.jsonl`
@@ -118,7 +132,7 @@ Keychain, 토큰, 세션 `.key` 파일, 프로세스 인자는 읽지 않고, �
 
 ## 이번 판에 없는 것
 
-- 세션 탭의 Codex 세션. Codex는 프로세스별 세션 파일을 남기지 않아 찾을 근거가 없습니다.
+- Herdr 밖의 Codex 세션 찾기.
 - 서명된 `.app`. `npx lane-desk`나 clone한 폴더에서 실행합니다.
 
 ## 다른 도구가 나은 경우

@@ -38,13 +38,20 @@ const webPreferences = {
   spellcheck: false,
 };
 
-async function refresh() {
+async function refresh(force = false) {
   if (inflight) return inflight;
   inflight = (async () => {
     const now = Date.now();
-    const { status, problem } = demo ? { status: demo.status(now), problem: null } : await sources.readTally();
+    const config = demo ? demo.config : sources.readConfig();
+    const grokEnabled = !demo && config.grok === true;
+    const [tally, reading, grokSessions] = await Promise.all([
+      demo ? { status: demo.status(now), problem: null } : sources.readTally(),
+      grokEnabled ? sources.readGrok(force) : null,
+      grokEnabled ? sources.readGrokSessions().catch(() => []) : [],
+    ]);
+    const { status, problem } = tally;
     homes = model.claudeHomes(status, sources.norm);
-    lanes = model.laneTable(status, demo ? demo.config : sources.readConfig(), sources.norm);
+    lanes = model.laneTable(status, config, sources.norm);
     let sessions = [];
     try {
       sessions = demo ? demo.sessions(now) : await sources.readSessions(homes);
@@ -69,6 +76,12 @@ async function refresh() {
       now,
       history: demo ? demo.history(now) : sources.readHistory(),
     });
+    if (reading || demo) {
+      const sample = demo ? demo.grok(now) : reading;
+      model.addGrok(view, sample, grokSessions, sources.HOME, Date.now());
+    }
+    view.demo = Boolean(demo);
+    view.herdr = !demo && config.herdr === true;
     view.tmux = demo ? true : sources.hasTmux();
     view.fetchedAt = Date.now();
     view.strings = i18n.table();
@@ -190,7 +203,7 @@ function buildAppMenu() {
     {
       label: 'Lane Desk',
       submenu: [
-        { label: t('menu.refresh'), accelerator: 'Cmd+R', click: () => refresh() },
+        { label: t('menu.refresh'), accelerator: 'Cmd+R', click: () => refresh(true) },
         { type: 'separator' },
         { role: 'hide', label: t('menu.hide') },
         { role: 'quit', label: t('menu.quit') },
@@ -216,7 +229,7 @@ function trayMenu() {
     { label: model.appLabel(app.getVersion(), Boolean(demo)), enabled: false },
     { type: 'separator' },
     { label: t('menu.openWindow'), click: () => showWindow() },
-    { label: t('menu.refresh'), click: () => refresh() },
+    { label: t('menu.refresh'), click: () => refresh(true) },
     { type: 'separator' },
     { label: t('menu.quit'), role: 'quit' },
   ]);
@@ -242,7 +255,7 @@ function findAccount(id) {
 
 function registerIpc() {
   handle('desk:get', async () => (view.loading ? refresh() : view));
-  handle('desk:refresh', () => refresh());
+  handle('desk:refresh', () => refresh(true));
   handle('desk:open-window', async () => {
     showWindow();
     return true;
@@ -256,7 +269,25 @@ function registerIpc() {
     clipboard.writeText(model.DEMO_COMMAND);
     return { ok: true, message: t('setup.copied') };
   });
-  handle('desk:new-session', async (id) => {
+  const terminalAction = (channel, fn) => handle(channel, (...args) =>
+    demo ? { ok: false, message: t('ui.readOnly') } : fn(...args));
+  handle('desk:herdr-list', async () => {
+    if (demo || !view.herdr || sources.readConfig().herdr !== true) return null;
+    return sources.readHerdr();
+  });
+  terminalAction('desk:herdr-focus', async (selected) => {
+    if (!view.herdr || sources.readConfig().herdr !== true || typeof selected?.address !== 'string') {
+      return { ok: false, message: t('ui.herdrChanged') };
+    }
+    return sources.focusHerdr(selected);
+  });
+  terminalAction('desk:grok-new', async () => {
+    if (!view.grok?.available || sources.readConfig().grok !== true) return { ok: false, message: t('main.noLane') };
+    const result = await sources.openLane(sources.grokLane());
+    setTimeout(refresh, 3000);
+    return result;
+  });
+  terminalAction('desk:new-session', async (id) => {
     const acc = findAccount(String(id));
     const lane = acc && acc.home ? lanes[acc.home] : null;
     if (!lane) return { ok: false, message: t('main.noLane') };
@@ -264,9 +295,16 @@ function registerIpc() {
     setTimeout(refresh, 3000);
     return r;
   });
-  handle('desk:attach', async (pid) => {
+  terminalAction('desk:attach', async (pid) => {
     const s = (view.sessions || []).find((x) => x.pid === Number(pid));
     if (!s || !s.tmux) return { ok: false, message: t('main.notTmux') };
+    if (s.provider === 'grok') {
+      if (sources.readConfig().grok !== true) return { ok: false, message: t('main.notTmux') };
+      const live = await sources.readGrokSessions();
+      if (!live.some((x) => x.pid === s.pid && x.tmux === s.tmux && x.updatedAt === s.updatedAt)) {
+        return { ok: false, message: t('main.notTmux') };
+      }
+    }
     return sources.attachInIterm(s.tmux);
   });
   ipcMain.handle('desk:limit-reset', async (event, pid) => {

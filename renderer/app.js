@@ -116,8 +116,8 @@ function newSessionButton(a) {
     'button',
     {
       class: `go${a.outNote ? ' quiet' : ''}${working ? ' working' : ''}`,
-      disabled: !a.lane || noTmux || working,
-      title,
+      disabled: view.demo || !a.lane || noTmux || working,
+      title: view.demo ? T('ui.readOnly') : title,
       onclick: () => act(key, () => desk.newSession(a.id)),
     },
     working ? T('ui.opening') : T('ui.newSession'),
@@ -142,7 +142,7 @@ function accountRow(a, provider) {
           a.lane ? h('code', { class: 'entry', title: laneTitle(a) }, laneText(a)) : h('span', { class: 'muted' }, T('ui.noLane')),
           a.best ? h('span', { class: 'tag best' }, T('ui.best')) : null,
           a.live ? h('span', { class: 'tag live', title: T('ui.live') }, `● ${a.live}`) : null,
-          a.stale || a.failed ? h('span', { class: 'tag warn' }, a.failed ? T('ui.failed') : T('ui.stale')) : null,
+          a.stale || a.failed ? h('span', { class: 'tag warn' }, a.retrying ? T('ui.retrying') : a.failed ? T('ui.failed') : T('ui.stale')) : null,
           a.limitReset && a.limitReset.label ? h('span', { class: `tag reset ${a.limitReset.state}`, title: a.limitReset.title }, a.limitReset.label) : null,
           a.codexResets ? h('span', { class: 'tag reset available', title: a.codexResets.title }, a.codexResets.label) : null,
           a.runout && a.runout.label ? h('span', { class: `tag runout ${a.runout.state}`, title: a.runout.title }, a.runout.label) : null,
@@ -163,21 +163,52 @@ function providerCard(p) {
     h(
       'div',
       { class: 'card-head' },
-      ring(p.remaining),
-      h('div', { class: 'card-title' }, h('h2', {}, p.name, h('span', { class: 'muted' }, T('ui.accounts', { n: p.accounts.length }))), verdict, p.headline ? h('p', { class: 'muted small' }, p.headline) : null),
+      p.pools.length ? null : ring(p.remaining),
+      h('div', { class: 'card-title' },
+        h('h2', {}, p.name, h('span', { class: 'muted' }, T('ui.accounts', { n: p.accounts.length }))),
+        verdict,
+        p.incomplete ? h('span', { class: 'tag warn' }, T('ui.partial', { n: p.incomplete })) : null,
+        p.headline ? h('p', { class: 'muted small' }, p.headline) : null,
+        p.pools.map((pool) => h('div', { class: 'pool' },
+          h('span', {}, pool.plan),
+          h('b', {}, pool.percent === null ? '–' : `${pool.percent}${T('ui.left')}`),
+          pool.sustainable === null ? null : h('span', { class: 'verdict ' + (pool.sustainable ? 'ok' : 'low') },
+            T(pool.sustainable ? 'ui.lasts' : 'ui.short')),
+        )),
+      ),
     ),
     h('div', { class: `acct-list ${p.id}` }, p.accounts.map((a) => accountRow(a, p))),
   );
 }
 
+function grokCard(g) {
+  const key = 'new:grok-build';
+  const title = view.demo ? T('ui.readOnly') : !g.available ? g.error : view.tmux ? T('grok.open') : T('ui.needTmux');
+  return h('section', { class: 'card grok' },
+    h('div', { class: 'card-head' },
+      ring(g.remaining),
+      h('div', { class: 'card-title' },
+        h('h2', {}, 'Grok ', h('span', { class: 'muted' }, g.plan),
+          g.live ? h('span', { class: 'tag live' }, '● ' + g.live) : null),
+        g.error ? h('span', { class: 'tag warn' }, g.error) :
+          h('div', { class: 'grok-detail' },
+            h('span', { class: 'tag reset' }, T('grok.used', { period: g.period, n: g.used })),
+            h('span', { class: 'small' }, T('grok.reset', { when: g.reset }))),
+        h('p', { class: 'muted small' }, T('grok.checked', { when: g.checked }))),
+      h('button', {
+        class: 'go', title, disabled: view.demo || !view.tmux || !g.available || busy.has(key),
+        onclick: () => act(key, () => desk.grokNew()),
+      }, busy.has(key) ? T('ui.opening') : T('ui.newSession'))));
+}
+
 function usageTab() {
   // Without tmux every New session button is off; say why where it can be seen, not only on hover.
   const noTmux = view.tmux === false ? h('p', { class: 'notice' }, T('ui.needTmux.notice'), ' ', h('code', {}, 'brew install tmux')) : null;
-  return h('div', {}, noTmux, h('div', { class: 'providers' }, view.providers.map(providerCard)));
+  return h('div', {}, noTmux, h('div', { class: 'providers' }, view.providers.map(providerCard), view.grok ? grokCard(view.grok) : null));
 }
 
 // The status values in Claude session files. "shell" looks like a shell command is running (observed, not documented).
-const STATUS_KEY = { busy: 'ui.status.busy', idle: 'ui.status.idle', shell: 'ui.status.shell', waiting: 'ui.status.waiting' };
+const STATUS_KEY = { running: 'grok.running', busy: 'ui.status.busy', idle: 'ui.status.idle', shell: 'ui.status.shell', waiting: 'ui.status.waiting' };
 
 function resetButton(s) {
   if (!s.reset) return null;
@@ -187,15 +218,62 @@ function resetButton(s) {
     'button',
     {
       class: `go reset${working ? ' working' : ''}`,
-      disabled: !s.reset.can || working,
-      title: s.reset.can ? T('ui.reset.title') : s.reset.why,
+      disabled: view.demo || !s.reset.can || working,
+      title: view.demo ? T('ui.readOnly') : s.reset.can ? T('ui.reset.title') : s.reset.why,
       onclick: () => act(key, () => desk.limitReset(s.pid)),
     },
     working ? T('ui.resetting') : T('ui.reset'),
   );
 }
 
+// Fetch Herdr only for a visible sessions tab. Keep the filter while Tally refreshes.
+let filter = '';
+let herdr = undefined;
+let requestedAt = null;
+function herdrPanel() {
+  if (requestedAt !== view.fetchedAt) {
+    const stamp = requestedAt = view.fetchedAt;
+    desk.herdrList().catch(() => null).then((rows) => {
+      if (stamp !== requestedAt) return;
+      herdr = rows;
+      if (tab === 'sessions' && view.herdr) render();
+    });
+  }
+  if (!herdr) return h('p', { class: 'notice' }, herdr === null ? T('ui.herdrFailed') : 'Herdr…');
+  const list = h('div', { class: 'sessions' });
+  const count = h('span', { class: 'muted' });
+  const input = h('input', { type: 'search', id: 'herdr-search', placeholder: T('ui.herdrSearch'), 'aria-label': T('ui.herdrSearch') });
+  input.value = filter;
+  function draw() {
+    const q = filter.trim().toLowerCase();
+    const matches = herdr.filter((r) => [r.name, r.cwd, r.agent, r.address].some((v) => v.toLowerCase().includes(q)));
+    count.textContent = q ? matches.length + ' / ' + herdr.length : String(herdr.length);
+    list.replaceChildren(...matches.map((r) => {
+      const key = 'herdr:' + r.address;
+      const state = { working: 'ui.status.busy', idle: 'ui.status.idle', done: 'ui.herdrDone', waiting: 'ui.status.waiting' }[r.status];
+      return h('div', { class: 'sess ' + (r.status === 'working' ? 'busy' : r.status || '') },
+        h('span', { class: 'dot' }),
+        h('div', { class: 'sess-main' },
+          h('div', { class: 'sess-name', title: r.name }, r.name),
+          h('div', { class: 'muted small', title: r.cwd }, r.agent, ' · ', r.address, r.cwd && ' · ' + r.cwd)),
+        h('div', { class: 'sess-meta muted small' }, state ? T(state) : '–'),
+        h('button', { class: 'go', disabled: busy.has(key), onclick: () => act(key, () => desk.herdrFocus(r)) },
+          T(busy.has(key) ? 'ui.herdrWorking' : 'ui.herdrFocus')));
+    }));
+    if (!matches.length) list.append(h('p', { class: 'empty-state' }, T('ui.herdrNone')));
+  }
+  input.addEventListener('input', () => { filter = input.value; draw(); });
+  draw();
+  return h('section', {}, h('div', { class: 'herdr-head' }, h('b', {}, 'Herdr'), count, input), list);
+}
+
 function sessionsTab() {
+  if (!view.herdr) return localSessions();
+  return h('div', {}, view.sessions.length ? h('h3', {}, T('ui.local')) : null,
+    view.sessions.length ? localSessions() : null, herdrPanel());
+}
+
+function localSessions() {
   if (!view.sessions.length) return h('p', { class: 'empty-state' }, T('ui.noSessions'));
   return h(
     'div',
@@ -228,8 +306,8 @@ function sessionsTab() {
             'button',
           {
             class: `go${working ? ' working' : ''}`,
-            disabled: !s.tmux || working,
-            title: s.tmux ? T('ui.attach.title', { name: s.tmux }) : T('ui.notTmux.title'),
+            disabled: view.demo || !s.tmux || working,
+            title: view.demo ? T('ui.readOnly') : s.tmux ? T('ui.attach.title', { name: s.tmux }) : T('ui.notTmux.title'),
             onclick: () => act(key, () => desk.attach(s.pid)),
           },
             working ? T('ui.attaching') : s.tmux ? T('ui.attach') : T('ui.notTmux'),
@@ -286,28 +364,38 @@ function render() {
     return;
   }
   count.textContent = view.sessions && view.sessions.length ? String(view.sessions.length) : '';
-  if (view.setup) {
-    content.replaceChildren(setupScreen(view.setup));
+  if (view.setup && !(view.grok && tab === 'sessions')) {
+    content.replaceChildren(...(view.grok ? [grokCard(view.grok)] : []), setupScreen(view.setup));
     updatedLabel();
     return;
   }
-  if (view.error) {
+  if (view.error && !view.grok) {
     content.replaceChildren(h('p', { class: 'empty-state error' }, view.error));
     return;
   }
-  content.replaceChildren(tab === 'usage' ? usageTab() : sessionsTab());
+  const active = document.activeElement;
+  const selection = active?.id === 'herdr-search' ? [active.selectionStart, active.selectionEnd] : null;
+  const panel = tab === 'usage' ? usageTab() : sessionsTab();
+  content.replaceChildren(...(view.demo ? [h('p', { class: 'notice' }, T('ui.readOnly'))] : []), panel);
+  const search = document.getElementById('herdr-search');
+  if (selection && search) {
+    search.focus({ preventScroll: true });
+    search.setSelectionRange(...selection);
+  }
   updatedLabel();
 }
 
 function updatedLabel() {
   const el = document.getElementById('updated');
   if (!view || !view.fetchedAt) return;
-  const s = Math.round((Date.now() - view.fetchedAt) / 1000);
+  const sampledAt = Date.parse(view.generatedAt);
+  const at = Number.isFinite(sampledAt) ? sampledAt : view.fetchedAt;
+  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
   // The popover's top bar has room for a short word only ("Just now", not "Updated just now").
   const now = mode === 'popover' ? T('ui.justUpdated.short') : T('ui.justUpdated');
   el.textContent = s < 5 ? now : s < 60 ? T('ui.secAgo', { n: s }) : T('ui.minAgo', { n: Math.floor(s / 60) });
   el.classList.toggle('warn', Boolean(view.stale));
-  el.title = view.stale ? T('ui.staleTitle') : '';
+  el.title = [view.stale ? T('ui.staleTitle') : '', Number.isFinite(sampledAt) ? 'Tally · ' + new Date(at).toLocaleString(view.lang) : ''].filter(Boolean).join(' ');
 }
 
 let toastTimer = null;

@@ -76,3 +76,34 @@ describe('reading Tally for the first-run screen', () => {
     expect(tallyResult('tally', ran({ stdout: '{"accounts":[]}' }))).toEqual({ status: { accounts: [] }, problem: null });
   });
 });
+
+describe('Herdr sessions', () => {
+  const terminal = { address: 'dev/t123', agent: 'claude-code', state: 'live', where: 'Build', cwd: '/work', status: 'working' };
+  const [selected] = sources.herdrRows({ terminals: [terminal] });
+
+  it('only passes live Claude and Codex metadata to the view', () => {
+    const rows = sources.herdrRows({ terminals: [
+      { ...terminal, agent: 'codex', status: 'idle', address: 't12', where: null, name: 'Docs', extra: 'private' },
+      { ...terminal, agent: 'zsh' }, { ...terminal, state: 'finished' }, { ...terminal, address: '../bad' }, null, terminal,
+    ] });
+    expect(rows).toEqual([selected, { agent: 'Codex', address: 't12', status: 'idle', cwd: '/work', name: 'Docs' }]);
+    expect(selected.agent).toBe('Claude');
+    expect(sources.herdrRows(null)).toBeNull();
+    expect(sources.herdrRows({ terminals: [] })).toEqual([]);
+  });
+
+  it('focuses the exact address with a single argument object', async () => {
+    const calls = [];
+    const run = async (...args) => { calls.push(args); return { ok: true }; };
+    const r = await sources.focusHerdr(selected, async () => [selected], run, '/fake/herdr-app');
+    expect(r.ok).toBe(true);
+    expect(calls).toEqual([['/fake/herdr-app', ['do', 'agent.focus', '{"terminal":"dev/t123"}']]]);
+  });
+
+  it('rejects disappeared or changed selections without sending a command', async () => {
+    const forbidden = () => { throw new Error('unexpected command'); };
+    for (const rows of [null, [], [{ ...selected, name: 'New' }], [{ ...selected, cwd: '/new' }], [{ ...selected, agent: 'Codex' }]]) {
+      expect(await sources.focusHerdr(selected, async () => rows, forbidden)).toMatchObject({ ok: false });
+    }
+  });
+});

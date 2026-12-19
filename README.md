@@ -20,7 +20,7 @@ A macOS menu bar app for people who use Claude Code or Codex on more than one ac
 ## Requirements
 
 - macOS
-- [Tally](https://github.com/jettoai/tally) running, with your accounts added. Usage numbers come only from `tally status --json` and `~/.tally/history.jsonl`; see [What it reads](#what-it-reads) for the rest.
+- [Tally](https://github.com/jettoai/tally) running, with your accounts added. Claude and Codex usage numbers come from `tally status --json` and `~/.tally/history.jsonl`; see [What it reads](#what-it-reads) for the rest.
 - Node.js 22.12 or later
 - For New session, Attach, and Reset: [tmux](https://github.com/tmux/tmux) 3.2 or later and [iTerm2](https://iterm2.com)
 
@@ -97,6 +97,20 @@ Claude Code can lift a session's 5-hour limit once a week with `/limit-reset`. T
 
 **Codex** accounts can bank resets that refill the weekly limit. When Tally reports some (`resetCreditsAvailable` above 0), the account gets a tag such as `2 resets left`; hover it for the soonest expiry, or a note that an expiry was not reported. Lane Desk only shows them; it does not redeem them.
 
+## Plans and sessions
+
+When Tally omits a weighted total, the menu bar shows rounded percentages in card order, such as `X80/100` for two Codex plans. The update time uses Tally's sample timestamp. Failed or stale readings cannot authorize resets.
+
+Set `"herdr": true` at the top level of your config file to list live Claude and Codex terminals in Sessions using `hc ls --json`. The list may include remote machines. Search by name, address, or folder. **Show in Herdr** checks the selected terminal again before calling `herdr-app do agent.focus`. New sessions still use tmux and iTerm. Demo mode disables launch, attach, focus and reset.
+
+## Grok Build
+
+Set `"grok": true` at the top level of the config to show the current Grok Build CLI profile's plan, remaining percentage and reset time. `G99` means 99% left. The allowance can be shared across Grok products.
+
+While Lane Desk runs, it checks `/usage` in a private `grok dashboard` terminal about every five minutes, then closes it. Manual refresh reuses readings for ten seconds. The helper requires macOS `/usr/bin/expect`, disables CLI auto-update for its own process, and reads the English weekly or monthly panel. An unrecognized reading shows `G-`. It reads no credentials or messages.
+
+New sessions use tmux and iTerm. Local session rows match Grok's `active_sessions.json` to live processes and only offer Attach for matching tmux pane PIDs. Herdr search includes terminals identified as Grok.
+
 ## What it reads
 
 - `tally status --json` (accounts, usage, Tally's pick, and each account's `resetState`) and `~/.tally/history.jsonl`
@@ -118,7 +132,7 @@ It does not read Keychain, tokens, session `.key` files, or process arguments, a
 
 ## Not in this version
 
-- Codex sessions in the Sessions tab. Codex writes no per-process session file to find them by.
+- Finding Codex sessions outside Herdr.
 - A signed `.app`. Run it with `npx lane-desk` or from a clone.
 
 ## When to use something else

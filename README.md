@@ -12,6 +12,7 @@ A macOS menu bar app for people who use Claude Code or Codex on more than one ac
 - **Each card's verdict is Tally's, for all its accounts together** ("Fleet lasts" or "Fleet runs short"), with the number of accounts that run out before their reset next to it ("Fleet lasts · 1 account runs out").
 - **Run-out forecast per account.** It measures how fast each account spent its weekly limit over the last 72 hours. If the account will run out before its weekly reset, it gets a red tag with the time ("Runs out Sun 03:25"). Otherwise the tag says "Lasts until reset". It only tells you. It sends no notification and never switches accounts for you.
 - **New session** opens a tmux session on that account and attaches to it in a new iTerm tab. On an account whose weekly limit is used up, the button is dimmed but still works (the limit may reset soon); hover it for when. Without tmux the buttons are off and a line above the cards says what to install.
+- **Running sessions** under a Claude account shows its projects and their current status. The list opens automatically when the weekly quota is exhausted or forecast to run out before reset. Select **Attach** beside a session to open it in iTerm.
 - **Sessions tab** lists the Claude Code sessions running now, newest first. **Attach** opens the session's tmux session in iTerm, or brings iTerm forward if a window is already attached.
 - **Reset** appears on a session stuck at its 5-hour limit. It types `/limit-reset` into that session after you confirm, then reads Claude Code's answer from the transcript.
 

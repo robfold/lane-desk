@@ -103,6 +103,26 @@ describe('building the view', () => {
     expect(claude.accounts.find((a) => a.id === 'c3')).toMatchObject({ lane: 'claude', laneHome: '~/.claude' });
   });
 
+  it('groups live sessions by their Claude home even when account labels match', () => {
+    const accounts = status.accounts.map((a) => ({ ...a, label: 'shared' }));
+    // A Codex home cannot own a Claude session, even if the paths happen to match.
+    accounts.find((a) => a.id === 'x1').launchHome = '/home/me/.claude-work';
+    const v = buildView({ status: { accounts }, sessions, now: NOW });
+    expect(v.sessions.map((s) => [s.pid, s.accountId])).toEqual([[12, 'c1'], [11, 'c1']]);
+    expect(v.providers[1].accounts.every((a) => a.live === 0)).toBe(true);
+    expect(v.sessions[0].tmux).toBeNull();
+  });
+
+  it('keeps unmatched or ambiguous sessions in the Sessions tab only', () => {
+    const work = status.accounts[0];
+    const accounts = [work, { ...work, id: 'other' }];
+    const rows = [...sessions, { ...sessions[0], pid: 13, home: '/unknown' }];
+    const v = buildView({ status: { accounts }, sessions: rows, now: NOW });
+    expect(v.sessions).toHaveLength(3);
+    expect(v.sessions.every((s) => s.accountId === null)).toBe(true);
+    expect(v.providers[0].accounts.every((a) => a.live === 0)).toBe(true);
+  });
+
   it('marks an account with 0% weekly as out', () => {
     const claude = build().providers.find((p) => p.id === 'claude');
     expect(claude.accounts.find((a) => a.id === 'c2').exhausted).toBe(true);

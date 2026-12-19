@@ -5,6 +5,7 @@ const params = new URLSearchParams(location.search);
 const mode = params.get('mode') === 'window' ? 'window' : 'popover';
 let tab = params.get('tab') === 'sessions' ? 'sessions' : 'usage';
 let view = null;
+const sessionDisclosure = new Map(); // Per window, only when the user overrides the default.
 let busy = new Set(); // keys of buttons at work; stops double clicks and jumping buttons
 
 // Strings come with each view from the main process. Before the first view, only the loading line is needed.
@@ -141,7 +142,6 @@ function accountRow(a, provider) {
           { class: 'acct-tags' },
           a.lane ? h('code', { class: 'entry', title: laneTitle(a) }, laneText(a)) : h('span', { class: 'muted' }, T('ui.noLane')),
           a.best ? h('span', { class: 'tag best' }, T('ui.best')) : null,
-          a.live ? h('span', { class: 'tag live', title: T('ui.live') }, `● ${a.live}`) : null,
           a.stale || a.failed ? h('span', { class: 'tag warn' }, a.failed ? T('ui.failed') : T('ui.stale')) : null,
           a.limitReset && a.limitReset.label ? h('span', { class: `tag reset ${a.limitReset.state}`, title: a.limitReset.title }, a.limitReset.label) : null,
           a.codexResets ? h('span', { class: 'tag reset available', title: a.codexResets.title }, a.codexResets.label) : null,
@@ -152,6 +152,7 @@ function accountRow(a, provider) {
     ),
     provider.id === 'claude' ? meter(a.model ? a.model.name : 'Model', a.model) : null,
     meter(T('ui.weekly'), a.weekly),
+    a.live ? accountSessions(a) : null,
   );
 }
 
@@ -195,49 +196,52 @@ function resetButton(s) {
   );
 }
 
+function attachButton(s) {
+  const key = `attach:${s.pid}`;
+  const working = busy.has(key);
+  return h('button', {
+    class: `go${working ? ' working' : ''}`,
+    disabled: !s.tmux || working,
+    title: s.tmux ? T('ui.attach.title', { name: s.tmux }) : T('ui.notTmux.title'),
+    onclick: () => act(key, () => desk.attach(s.pid)),
+  }, working ? T('ui.attaching') : s.tmux ? T('ui.attach') : T('ui.notTmux'));
+}
+
+function sessionRow(s, inAccount) {
+  const status = STATUS_KEY[s.status] ? T(STATUS_KEY[s.status]) : s.status;
+  const context = inAccount ? s.cwd : [
+    s.account, s.lane && s.lane !== 'claude' ? h('code', { class: 'entry' }, s.lane) : null, ' · ', s.cwd,
+  ];
+  return h('div', { class: `sess ${s.status}` },
+    h('span', { class: 'dot', title: status }),
+    h('div', { class: 'sess-main' },
+      h('div', { class: 'sess-name', title: s.name }, s.name),
+      h('div', { class: 'muted small', title: s.cwd }, context)),
+    h('div', { class: 'sess-meta muted small' },
+      s.wallLabel ? h('span', { class: 'tag wall' }, s.wallLabel) : status,
+      h('br'), s.ago || ''),
+    h('div', { class: 'sess-actions' }, inAccount ? null : resetButton(s), attachButton(s)),
+  );
+}
+
+function accountSessions(a) {
+  const atRisk = a.exhausted || a.runout?.state === 'before';
+  const open = sessionDisclosure.get(a.id) ?? atRisk;
+  const group = h('details', { class: 'account-sessions', open },
+    h('summary', {}, T('ui.accountSessions', { n: a.live })),
+    view.sessions.filter((s) => s.accountId === a.id).map((s) => sessionRow(s, true)),
+  );
+  group.addEventListener('toggle', () => {
+    if (group.isConnected && (group.open !== open || sessionDisclosure.has(a.id))) {
+      sessionDisclosure.set(a.id, group.open);
+    }
+  });
+  return group;
+}
+
 function sessionsTab() {
   if (!view.sessions.length) return h('p', { class: 'empty-state' }, T('ui.noSessions'));
-  return h(
-    'div',
-    { class: 'sessions' },
-    view.sessions.map((s) => {
-      const key = `attach:${s.pid}`;
-      const working = busy.has(key);
-      return h(
-        'div',
-        { class: `sess ${s.status}` },
-        h('span', { class: 'dot', title: s.status }),
-        h(
-          'div',
-          { class: 'sess-main' },
-          h('div', { class: 'sess-name' }, s.name),
-          h('div', { class: 'muted small' }, s.account, s.lane && s.lane !== 'claude' ? h('code', { class: 'entry' }, s.lane) : null, ' · ', s.cwd),
-        ),
-        h(
-          'div',
-          { class: 'sess-meta muted small' },
-          s.wallLabel ? h('span', { class: 'tag wall' }, s.wallLabel) : STATUS_KEY[s.status] ? T(STATUS_KEY[s.status]) : s.status,
-          h('br'),
-          s.ago || '',
-        ),
-        h(
-          'div',
-          { class: 'sess-actions' },
-          resetButton(s),
-          h(
-            'button',
-          {
-            class: `go${working ? ' working' : ''}`,
-            disabled: !s.tmux || working,
-            title: s.tmux ? T('ui.attach.title', { name: s.tmux }) : T('ui.notTmux.title'),
-            onclick: () => act(key, () => desk.attach(s.pid)),
-          },
-            working ? T('ui.attaching') : s.tmux ? T('ui.attach') : T('ui.notTmux'),
-          ),
-        ),
-      );
-    }),
-  );
+  return h('div', { class: 'sessions' }, view.sessions.map((s) => sessionRow(s, false)));
 }
 
 /** First run: Tally is missing (what it is, where to get it, the demo), has no accounts, or ran and failed (what went wrong). */

@@ -124,7 +124,7 @@ main { flex: 1; overflow: auto; padding: 12px; }
 /* wide card: name and button are cells of one row, the button in the last column; narrow cards turn .acct-head into a row (below) */
 .acct-head { display: contents; gap: 10px; align-items: center; }
 .acct-id { min-width: 0; }
-.acct .go { grid-row: 1; grid-column: -2; }
+.acct-head > .go { grid-row: 1; grid-column: -2; }
 .acct.exhausted { background: var(--out-soft); }
 .acct.best { box-shadow: inset 3px 0 0 var(--accent); }
 .acct-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -133,7 +133,6 @@ main { flex: 1; overflow: auto; padding: 12px; }
 .acct-tags .entry { margin-left: 0; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; } /* full path on hover */
 .tag { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px; }
 .tag.best { background: var(--accent); color: #fff; }
-.tag.live { background: var(--ok-soft); color: var(--ok); }
 .tag.warn { background: var(--low-soft); color: var(--low); }
 .tag.reset { background: var(--line); color: var(--muted); font-weight: 600; }
 .tag.reset.available { background: var(--ok-soft); color: var(--ok); }
@@ -179,6 +178,11 @@ button.go.working { opacity: 1; color: var(--accent); border-color: var(--accent
   .acct-list.codex .acct-head { display: flex; }
   .acct-list.codex .acct-id { flex: 1; }
 }
+
+/* Account session lists span both meters, including in the popover. */
+.account-sessions { grid-column: 1 / -1; min-width: 0; }
+.account-sessions summary { cursor: pointer; color: var(--accent); width: fit-content; }
+.account-sessions .sess { padding: 6px 0; gap: 6px; }
 
 /* sessions */
 .sessions { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
